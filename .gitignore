@@ -12,3 +12,6 @@ tfplan
 .DS_Store
 *.log
 coverage/
+
+budget.json
+notify.json
