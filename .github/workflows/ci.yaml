@@ -59,17 +59,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check if AWS is configured
+        id: aws-check
+        run: |
+          if [ -z "${{ secrets.AWS_ROLE_ARN }}" ]; then
+            echo "configured=false" >> $GITHUB_OUTPUT
+          else
+            echo "configured=true" >> $GITHUB_OUTPUT
+          fi
+
       - name: Configure AWS credentials
+        if: steps.aws-check.outputs.configured == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to Amazon ECR
+        if: steps.aws-check.outputs.configured == 'true'
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build and push backend image
+        if: steps.aws-check.outputs.configured == 'true'
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
@@ -80,6 +92,7 @@ jobs:
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
       - name: Update K8s image tag
+        if: steps.aws-check.outputs.configured == 'true'
         env:
           IMAGE_TAG: ${{ github.sha }}
         run: |
@@ -87,6 +100,7 @@ jobs:
           sed -i "s/newTag: .*/newTag: $IMAGE_TAG/" kustomization.yaml
 
       - name: Commit and push updated manifests
+        if: steps.aws-check.outputs.configured == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -105,28 +119,43 @@ jobs:
       contents: read
 
     steps:
+      - name: Check if AWS is configured
+        id: aws-check
+        run: |
+          if [ -z "${{ secrets.AWS_ROLE_ARN }}" ]; then
+            echo "configured=false" >> $GITHUB_OUTPUT
+          else
+            echo "configured=true" >> $GITHUB_OUTPUT
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.aws-check.outputs.configured == 'true'
 
       - uses: actions/setup-node@v4
+        if: steps.aws-check.outputs.configured == 'true'
         with:
           node-version: "20"
 
       - name: Install and build
+        if: steps.aws-check.outputs.configured == 'true'
         working-directory: app/frontend
         run: |
           npm install
           npm run build
 
       - name: Configure AWS credentials
+        if: steps.aws-check.outputs.configured == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Deploy to S3
+        if: steps.aws-check.outputs.configured == 'true'
         run: aws s3 sync app/frontend/dist/ s3://${{ secrets.S3_BUCKET_NAME }} --delete
 
       - name: Invalidate CloudFront cache
+        if: steps.aws-check.outputs.configured == 'true'
         run: |
           aws cloudfront create-invalidation \
             --distribution-id ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }} \
